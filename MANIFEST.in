@@ -1,0 +1,3 @@
+include CHANGELOG.md requirements.txt
+recursive-include fb_graphql_scraper/tests *.py *.json
+recursive-include tests *.py

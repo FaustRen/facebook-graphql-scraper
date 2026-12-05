@@ -110,7 +110,7 @@ class TestFindOwningProfile:
     def test_finds_owning_profile(self, sample_graphql_data):
         result = find_owning_profile(sample_graphql_data)
         assert result is not None
-        assert result["id"] == "100044253168423"
+        assert result["id"] == "123456789"
         assert result["name"] == "Test User"
 
     def test_returns_none_when_missing(self):

@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 import pandas as pd
 import time
+import sys
 import json
+from os import PathLike
 from bs4 import BeautifulSoup
 import requests
 from urllib.parse import parse_qs, unquote
@@ -12,31 +14,8 @@ from fb_graphql_scraper.utils.locator import *
 from fb_graphql_scraper.utils.utils import *
 
 class FacebookSettings:
-    """ How to use:
-    from fb_graphql_scraper.facebook_graphql_scraper import FacebookGraphqlScraper as fb_graphql_scraper
-    
-    # >> Example.1 - without logging in
-    if __name__ == "__main__":
-        facebook_user_name = "love.yuweishao"
-        facebook_user_id = "100044253168423"
-        days_limit = 30 # Number of days within which to scrape posts
-        driver_path = "/Users/renren/Desktop/FB_graphql_scraper拷貝/fb_graphql_scraper/resources/chromedriver-mac-arm64/chromedriver" 
-        fb_spider = fb_graphql_scraper(driver_path=driver_path)
-        res = fb_spider.get_user_posts(fb_username_or_userid=facebook_user_name, days_limit=days_limit,display_progress=True)
-        print(res)
+    """Browser setup and per-run state shared by the timeline readers."""
 
-    # >> Example.2 - login in your facebook account to collect data
-    # if __name__ == "__main__":
-        # facebook_user_name = "love.yuweishao"
-        # facebook_user_id = "100044253168423"
-        # fb_account = "facebook_account"
-        # fb_pwd = "facebook_paswword"
-        # days_limit = 30 # Number of days within which to scrape posts
-        # driver_path = "/Users/renren/Desktop/FB_graphql_scraper拷貝/fb_graphql_scraper/resources/chromedriver-mac-arm64/chromedriver" 
-        # fb_spider = fb_graphql_scraper(fb_account=fb_account,fb_pwd=fb_pwd,driver_path=driver_path)
-        # res = fb_spider.get_user_posts(fb_username_or_userid=facebook_user_name, days_limit=days_limit,display_progress=True)
-        # print(res)
-    """
     profile_picture = None
 
     def __init__(self, fb_account: str = None, fb_pwd: str = None, driver_path: str = None, open_browser: bool = False):
@@ -86,8 +65,27 @@ class FacebookSettings:
 
 
 class FacebookGraphqlScraper(FacebookSettings):
-    def __init__(self, fb_account: str = None, fb_pwd: str = None, driver_path: str = None, open_browser: bool = False):
-        super().__init__(fb_account=fb_account, fb_pwd=fb_pwd, driver_path=driver_path,open_browser=open_browser)
+    """Read profile metadata and timeline posts using one Chrome session."""
+
+    def __init__(self, fb_account: str = None, fb_pwd: str = None,
+                 driver_path: str = None, open_browser: bool = False):
+        super().__init__(fb_account=fb_account, fb_pwd=fb_pwd,
+                         driver_path=driver_path, open_browser=open_browser)
+        self._closed = False
+
+    def close(self):
+        """Quit this scraper's browser. Repeated calls are safe."""
+        if not self._closed:
+            self.page_optional.quit_driver()
+            self._closed = True
+
+    def __enter__(self):
+        if self._closed:
+            raise RuntimeError("This scraper has already closed its browser")
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        self.close()
 
     def check_progress(self, days_limit: int = 61, display_progress:bool=True):
         """Check the published date of collected posts"""
@@ -133,10 +131,8 @@ class FacebookGraphqlScraper(FacebookSettings):
         page_source = (self.page_optional.driver.page_source)
         soup = BeautifulSoup(page_source, "html.parser")
         target_div = soup.find("div", dict_in)
-        if target_div:
-            texts = target_div.find_all(text=True)
-        return texts[2::]
-    
+        return [str(text) for text in target_div.find_all(string=True)[2:]] if target_div else []
+
     def get_profile_picture(self):
         """Reuse the html already loaded by selenium to get the main profile picture."""
         try:
@@ -148,7 +144,8 @@ class FacebookGraphqlScraper(FacebookSettings):
     def get_plugin_page_followers(self, fb_username_or_userid):
         """透過嵌入式貼文取得粉絲專頁追蹤人數"""
         plugin_page_url = f"https://www.facebook.com/plugins/page.php?href=https%3A%2F%2Fwww.facebook.com%2F{fb_username_or_userid}&tabs=timeline&width=340&height=500&small_header=false&adapt_container_width=true&hide_cover=false&show_facepile=true&appId&locale=en_us"
-        plugin_response = requests.get(url=plugin_page_url)
+        plugin_response = requests.get(url=plugin_page_url, timeout=15)
+        plugin_response.raise_for_status()
         plugin_soup = BeautifulSoup(plugin_response.text, "html.parser")
         plugin_soup = plugin_soup.find("div", class_="_1drq")
         if not plugin_soup:
@@ -219,7 +216,76 @@ class FacebookGraphqlScraper(FacebookSettings):
         return None
 
 
-    def get_user_posts(self, fb_username_or_userid: str, days_limit: int = 61, display_progress:bool=True) -> dict:
+    def get_user_posts(
+        self,
+        fb_username_or_userid: str,
+        days_limit: int | None = None,
+        display_progress: bool = True,
+        *,
+        mode: str = "legacy",
+        after: str | None = None,
+        before: str | None = None,
+        workers: int | None = None,
+        output_file: str | PathLike | None = None,
+        strategy: str | None = None,
+        partitions: int | None = None,
+        dynamic: bool | None = None,
+        page_factory=None,
+    ) -> dict:
+        """Get a timeline for a username or numeric profile ID.
+
+        Legacy accepts a day limit (default 61). Turbo accepts YYYYMMDD dates
+        in Asia/Taipei and covers [after, before). Omit after for one page.
+        A range uses two workers by default. Each worker follows its own
+        cursor at a fixed upper bound.
+
+        For a custom public reader, pass page_factory(profile), which returns
+        a callable accepting before_time and cursor as keyword arguments.
+        The factory is bound once per run. The browser still supplies profile
+        metadata. Turbo writes output_file only after the run succeeds.
+
+        Both modes return the feed in the top-level posts list.
+        """
+        if mode == "legacy":
+            if any(value is not None for value in (after, before, workers, output_file,
+                                                    strategy, partitions, dynamic, page_factory)):
+                raise ValueError("after, before, workers, output_file, strategy, partitions, dynamic and page_factory require turbo mode")
+            return self._get_legacy_posts(fb_username_or_userid, 61 if days_limit is None else days_limit,
+                                          display_progress)
+        if mode not in ("turbo", "tubo"):
+            raise ValueError("mode must be 'legacy' or 'turbo'")
+        if days_limit is not None:
+            raise ValueError("days_limit is a legacy option; use after and before in turbo mode")
+        from .turbo.runner import run_turbo
+        return run_turbo(self, fb_username_or_userid, after=after, before=before, workers=workers,
+                         output_file=output_file, strategy=strategy, partitions=partitions,
+                         dynamic=dynamic, display_progress=display_progress, page_factory=page_factory)
+
+    def _collect_profile(self, fb_username_or_userid, display_progress=True):
+        selectors = [{"class": "xieb3on"}, {"data-pagelet": "ProfileTilesFeed_0"}]
+        if self.fb_account is not None:
+            selectors.reverse()
+        profile_feed = []
+        for selector in selectors:
+            try:
+                profile_feed = self.get_profile_feed(dict_in=selector)
+            except Exception:
+                continue
+            if profile_feed:
+                break
+        if not profile_feed and display_progress:
+            print("No profile text found on the current page.", file=sys.stderr)
+        if "Page" in profile_feed:
+            try:
+                followers = self.get_plugin_page_followers(fb_username_or_userid=fb_username_or_userid)
+            except requests.RequestException:
+                followers = None
+            if followers:
+                profile_feed.append(followers)
+        self.profile_picture = self.get_profile_picture()
+        return profile_feed
+
+    def _get_legacy_posts(self, fb_username_or_userid, days_limit, display_progress):
         url = f"https://www.facebook.com/{fb_username_or_userid}?locale=en_us" # 建立完整user連結
         self.page_optional.load_next_page(url=url, clear_limit=20)# driver 跳至該連結
         # self.page_optional.load_next_page(url=url, clear_limit=20)# 徹底清除requests避免參雜上一用戶資料
@@ -259,30 +325,8 @@ class FacebookGraphqlScraper(FacebookSettings):
                     "Please retry or set open_browser=True for diagnostics."
                 )
 
-        # Get profile information
-        try:
-            if self.fb_account == None:
-                profile_feed = self.get_profile_feed(dict_in={"class": "xieb3on"})
-            else:
-                profile_feed = self.get_profile_feed()
+        profile_feed = self._collect_profile(fb_username_or_userid, display_progress)
 
-        except Exception as e:
-            try:
-                if self.fb_account != None:
-                    profile_feed = self.get_profile_feed(dict_in={"class": "xieb3on"})
-                else:
-                    profile_feed = self.get_profile_feed()
-                    
-            except Exception as e:
-                print("Collect profile info failed, profile info will be empty array.")
-                profile_feed = []
-
-        if "Page" in profile_feed:
-            followers = self.get_plugin_page_followers(fb_username_or_userid=fb_username_or_userid)
-            if followers: profile_feed.append(followers)
-
-        self.profile_picture = self.get_profile_picture()
-          
         # collect data without login  
         if self.fb_account == None:
             res = self.requests_flow(doc_id = doc_id, fb_username_or_userid=user_id, days_limit=days_limit, profile_feed=profile_feed, display_progress=display_progress)
@@ -330,7 +374,7 @@ class FacebookGraphqlScraper(FacebookSettings):
             "fb_username_or_userid": fb_username_or_userid,
             "profile": profile_feed,
             "profile_picture": self.profile_picture,
-            "data": final_res,
+            "posts": final_res,
         }
         
     def _build_payload_from_browser(self, doc_id, user_id, before_time, cursor):
@@ -413,7 +457,8 @@ class FacebookGraphqlScraper(FacebookSettings):
             # if not the first tiime send request, use function 'get_next_payload' for extracting end cursor to scrape next round
             elif not is_first_time:
                 next_cursor = get_next_cursor(body_content_in=body_content)
-                print(f"Next cursor for subsequent request: {next_cursor}")
+                if display_progress:
+                    print("Following the next timeline cursor.")
                 payload_in = self._build_payload_from_browser(
                     doc_id=doc_id,
                     user_id=fb_username_or_userid,
@@ -483,5 +528,5 @@ class FacebookGraphqlScraper(FacebookSettings):
             "fb_username_or_userid": fb_username_or_userid,
             "profile": profile_feed,
             "profile_picture": self.profile_picture,
-            "data": final_res,
+            "posts": final_res,
         }

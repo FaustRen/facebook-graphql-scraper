@@ -2,3 +2,9 @@
 .DS_Store
 .pypirc
 .env
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+.ipynb_checkpoints/

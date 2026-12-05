@@ -1,8 +1,87 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+User-visible changes are listed by release. Versions use the Python packaging
+version scheme. The 2.0 series introduces one breaking output-key change.
 
-This project adheres to [Semantic Versioning](https://semver.org/) and follows the [Keep a Changelog](https://keepachangelog.com/) format.
+## 2.0.0 — 2026-12-05
+
+### Breaking change
+
+- **Read posts from `result["posts"]`** for Turbo, anonymous legacy and logged-in
+  legacy runs. In 1.x the legacy list was named `data`. Applications that only
+  call `get_user_posts(profile, days_limit=...)` keep the same invocation.
+  Update consumers that index the old key, including saved-JSON readers.
+- Keep the existing post field names, including `owing_profile`,
+  `reaction_count.count` and `comment_rendering_instance.comments.total_count`.
+  Turbo dates are JSON-ready UTC strings. The legacy Python representation of
+  `published_date` remains compatible with 1.x.
+
+### Turbo collection
+
+- Add opt-in `mode="turbo"` to `get_user_posts()`. Request a single page with
+  an optional `before`, or a historical range with `after` and an optional
+  `before`. Dates use Asia/Taipei midnight and the interval is half-open.
+  The older `"tubo"` spelling is accepted for compatibility.
+- Add sequential and parallel range strategies. Each worker keeps a fixed
+  upper bound and its own cursor. Workers apply the lower bound locally and
+  continue through short pages when the source provides a successor.
+- Default to two workers for a range. `partitions` supports more initial
+  intervals than workers, and `dynamic=True` lets an idle worker split a
+  remaining interval. All strategies merge by post ID and sort newest first.
+- Add `strategy="compare"` to run both strategies and report their request
+  counts, elapsed times and ID-set differences. Empty results have a distinct
+  status. The returned posts come from the parallel run.
+- Add atomic UTF-8 JSON export with `output_file` and per-run `stats`. Page
+  progress goes to stderr. A failed Turbo run preserves any prior output file.
+
+### Profile and page readers
+
+- Resolve public usernames to numeric IDs using the loaded profile document
+  or a separate public lookup. Export `get_user_id` for standalone lookups.
+  A single browser session supplies the profile text and picture.
+- Include a browser-derived anonymous timeline reader. It matches the target
+  profile and operation, uses the current document ID and variables, and
+  handles grouped edges and streamed timeline entries.
+- Accept an explicit `page_factory(profile)` for applications and the
+  standalone Turbo reader. The factory is bound once per run. Every worker
+  uses the selected reader, and caller-owned request settings stay outside
+  the distribution.
+- Normalize posts from both readers through one output formatter. Validate
+  post identity, timestamps and continuation metadata. Reject repeated
+  cursors. Surface upstream errors instead of returning an apparently
+  successful partial export.
+- Add exception notes for setup and page failures. For a page failure the
+  note records the reader, the exclusive upper bound, and whether it was
+  the first page or a continuation. The note omits the cursor value.
+
+### Packaging and examples
+
+- Add a public `ReaderPage` return type for custom readers and export
+  `TimelineError` from `fb_graphql_scraper.turbo`.
+- Add `scraper.close()` and context-manager support to release Chrome in
+  scripts and notebooks, including when a read raises.
+- Replace the machine-specific example with
+  `python -m fb_graphql_scraper.example turbo|legacy`. The Turbo example
+  accepts dates, worker options, a JSON destination and an importable page
+  factory. It prints per-run statistics.
+- Define the distribution, Python 3.11+ requirement and runtime dependencies
+  in `pyproject.toml`. Bound Selenium Wire's compatibility dependencies.
+  Ship the runtime and executable example in the wheel and include the test
+  suite, fixtures, offline benchmark and changelog in the source distribution.
+
+### Notes for early adopters
+
+- Notebooks that worked with the private `1.2.1+turbo.2` development build can
+  continue passing the same `page_factory=make_fetch_page`. The package has
+  its own built-in reader. The `examples.single_request_example` module belongs
+  to the separate standalone project.
+- During candidate development, the existing legacy invocation and the
+  explicitly selected standalone reader were confirmed on a live profile.
+  The built-in reader also encountered upstream rejection `1357054` on a
+  single-page request. A separate check of the installed wheel loaded the
+  public profile and received `1675004` during reader setup, before starting
+  workers. Reader acceptance and timeline contents can vary.
+  The README's performance measurement uses a fixed offline dataset.
 
 ---
 
