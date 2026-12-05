@@ -263,10 +263,10 @@ class TestRequestsFlow:
                 display_progress=False,
             )
 
-        assert "data" in result
-        assert len(result["data"]) == 1
-        assert result["data"][0]["post_id"] == "p1"
-        assert result["data"][0]["time"] is None
+        assert "posts" in result
+        assert len(result["posts"]) == 1
+        assert result["posts"][0]["post_id"] == "p1"
+        assert result["posts"][0]["time"] is None
 
 
 class TestRequestsFlowHelpers:
@@ -311,4 +311,4 @@ class TestRequestsFlowHelpers:
             )
 
         assert mock_post.call_count == 1
-        assert result["data"] == []
+        assert result["posts"] == []
