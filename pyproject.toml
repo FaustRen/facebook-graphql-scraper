@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "facebook-graphql-scraper"
+version = "2.0.0"
+description = "Collect public Facebook timeline posts with date-partitioned HTTP workers and cursor pagination."
+readme = {file = "README.md", content-type = "text/markdown"}
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "FaustRen", email = "faustren1z@gmail.com"}]
+keywords = ["facebook", "graphql", "pagination", "data-engineering", "selenium"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: OS Independent",
+    "Topic :: Internet :: WWW/HTTP",
+]
+dependencies = [
+    "beautifulsoup4>=4.12",
+    "pandas",
+    "pytz",
+    "requests>=2",
+    "selenium>=4,<5",
+    "selenium-wire==5.1.0",
+    # Compatibility with the imports and TLS APIs used by Selenium Wire 5.1.
+    "blinker<1.8",
+    "setuptools<81",
+    "pyOpenSSL<26.2",
+    "tzdata; platform_system == 'Windows'",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.urls]
+Homepage = "https://github.com/FaustRen/facebook-graphql-scraper"
+Source = "https://github.com/FaustRen/facebook-graphql-scraper"
+Issues = "https://github.com/FaustRen/facebook-graphql-scraper/issues"
+Changelog = "https://github.com/FaustRen/facebook-graphql-scraper/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.packages.find]
+include = ["fb_graphql_scraper", "fb_graphql_scraper.*"]
+exclude = ["fb_graphql_scraper.tests", "fb_graphql_scraper.tests.*"]
+namespaces = false
