@@ -166,7 +166,8 @@ def test_fresh_capture_and_only_target_variables_change(monkeypatch):
     template.fetch_page(300, cursor="A:+/=")
     template.fetch_page(400)
     first, hdrs = posted[0]
-    assert set(hdrs) == {"x-fb-friendly-name"}
+    # Cookies and authorization stay out; Fetch Metadata is defaulted when not captured.
+    assert hdrs == {"x-fb-friendly-name": transport.OPERATION, **transport._FETCH_METADATA}
     assert all(k not in first for k in ("__s", "__hsi", "jazoest"))
     assert first["repeat"] == ["one", "two"]
     var = json.loads(first["variables"][0])
@@ -174,6 +175,17 @@ def test_fresh_capture_and_only_target_variables_change(monkeypatch):
                        cursor="A:+/=", omitPinnedPost=True)
     assert json.loads(posted[1][0]["variables"][0])["cursor"] is None
     assert template.variables["cursor"] == "browser-only"
+
+
+def test_replayed_headers_keep_browser_fetch_metadata_and_drop_credentials():
+    req = captured()
+    req.headers.update({"Sec-Fetch-Site": "same-site", "Sec-Fetch-Mode": "cors",
+                        "User-Agent": "fixture-agent", "X-ASBD-ID": "1"})
+    template = TimelineRequest.from_request(req, TARGET, False)
+    assert template.headers["sec-fetch-site"] == "same-site"
+    assert template.headers["sec-fetch-dest"] == "empty"
+    assert template.headers["user-agent"] == "fixture-agent"
+    assert not {"cookie", "authorization", "x-asbd-id"} & {k.lower() for k in template.headers}
 
 
 @pytest.mark.parametrize("mode", ["turbo", "tubo"])
@@ -397,6 +409,52 @@ def test_real_chrome_profile_to_worker_json(monkeypatch, tmp_path, timeline_serv
         assert json.loads(path.read_text()) == result
     finally:
         scraper.page_optional.quit_driver()
+
+
+def _bootstrap_driver(monkeypatch, loads):
+    """Fake browser: refresh number N exposes loads[N], an optional timeline request."""
+    class Driver:
+        requests = []
+        refreshes = 0
+        def find_elements(self, *args):
+            return []
+        def refresh(self):
+            self.refreshes += 1
+            self.requests = loads[min(self.refreshes, len(loads) - 1)]
+
+    class QuickWait:
+        def __init__(self, driver, timeout):
+            self.driver = driver
+        def until(self, method):
+            result = method(self.driver)
+            if not result:
+                raise browser.TimeoutException()
+            return result
+
+    monkeypatch.setattr(browser, "WebDriverWait", QuickWait)
+    monkeypatch.setattr(browser, "open_profile", lambda *_: (HANDLE, TARGET, ["profile"]))
+    driver = Driver()
+    driver.requests = loads[0]
+    scraper = bare_scraper()
+    scraper.page_optional = SimpleNamespace(driver=driver, scroll_window_with_parameter=Mock())
+    return scraper, driver
+
+
+def test_bootstrap_reloads_when_facebook_serves_an_empty_page(monkeypatch):
+    request = captured()
+    request.response = SimpleNamespace(status_code=200, headers={},
+                                       body=records(grouped([])).encode())
+    scraper, driver = _bootstrap_driver(monkeypatch, [[], [], [request]])
+    capture, profile = browser.open_timeline(scraper, HANDLE, False)
+    assert capture.user_id == TARGET and profile == ["profile"]
+    assert driver.refreshes == 2
+
+
+def test_bootstrap_gives_up_after_bounded_reloads(monkeypatch):
+    scraper, driver = _bootstrap_driver(monkeypatch, [[]])
+    with pytest.raises(TimelineError, match="No matching public timeline request"):
+        browser.open_timeline(scraper, HANDLE, False)
+    assert driver.refreshes == browser._BOOTSTRAP_ATTEMPTS - 1
 
 
 def test_rejected_browser_query_stops_before_any_worker(monkeypatch):

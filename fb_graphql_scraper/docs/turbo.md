@@ -132,6 +132,8 @@ Run `python -m fb_graphql_scraper.example turbo --help` for all options. With `-
 ## Troubleshooting
 
 - **Facebook rejects a timeline request.** Turbo propagates the error, including the upstream code when available. The exception note says whether setup failed or which upper bound and page type failed. Compare the same profile and `before` with a single page to isolate reader differences.
+- **`Timeline request rejected, code=1357054`.** Facebook refused the replayed request. Releases up to 2.0.0 omitted the browser's `Sec-Fetch-*` headers, which Facebook requires; upgrade to a release that replays them.
+- **`No matching public timeline request`.** The browser never issued the timeline query, for example because Facebook served a temporary "page isn't available" shell. The built-in reader reloads twice before failing; retry later or check the profile in a normal browser.
 - **The output file still has an earlier run.** A failed Turbo run preserves the previous JSON. Use the returned object or the exception to see what happened.
 - **Old version in a notebook, or SeleniumBase conflicts.** Check `sys.executable` and `importlib.metadata.version("facebook-graphql-scraper")` in the kernel. Selenium Wire 5.1 uses older setuptools, Blinker, and pyOpenSSL interfaces, so install this project in its own environment and run `python -m pip check`.
 
