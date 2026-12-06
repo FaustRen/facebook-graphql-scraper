@@ -12,18 +12,27 @@ python -m pip install facebook-graphql-scraper
 
 If you already have 1.x installed, run `python -m pip install --upgrade facebook-graphql-scraper` to get Turbo.
 
-You will need Python 3.11 or newer and Chrome. A matching ChromeDriver is downloaded automatically by Selenium Manager (Selenium 4.6 or newer), so no manual download is needed. A dedicated virtual environment is recommended because Selenium Wire requires older versions of some dependencies.
+You will need Python 3.11 or newer, Chrome, and a matching ChromeDriver. A dedicated virtual environment is recommended because Selenium Wire requires older versions of some dependencies.
 
 ## Usage
 
 ### Turbo mode (date range)
 
-`driver_path` is optional. Omit it and Selenium Manager finds or downloads a ChromeDriver that matches your Chrome. To use your own driver, pass `driver_path="/path/to/chromedriver"`.
+Replace `/path/to/chromedriver` with the path to your ChromeDriver executable.
 
 ```python
 from fb_graphql_scraper.facebook_graphql_scraper import FacebookGraphqlScraper
+from selenium.webdriver.common.selenium_manager import SeleniumManager
 
-with FacebookGraphqlScraper() as scraper:
+
+paths = SeleniumManager().binary_paths([
+    "--browser", "chrome"
+])
+
+driver_path = paths["driver_path"]
+
+
+with FacebookGraphqlScraper(driver_path=driver_path) as scraper:
     result = scraper.get_user_posts(
         "StephenCurryOfficial",         # Username, @username, or numeric ID
         mode="turbo",
@@ -36,7 +45,7 @@ with FacebookGraphqlScraper() as scraper:
 print(len(result["posts"]), result["stats"])
 ```
 
-- Dates use `YYYYMMDD` in **Asia/Taipei**. This example includes November 1 through December 4. To include all of December 5, use `before="20261206"`.
+- Dates use `YYYYMMDD` in **Asia/Taipei**. This example includes November 21 through December 4. To include all of December 5, use `before="20261206"`.
 - Posts are sorted newest first and deduplicated by `post_id`.
 - `output_file` is optional. It saves the returned result as UTF-8 JSON. The parent directory must exist.
 
@@ -47,7 +56,7 @@ To check whether Turbo can read a timeline, omit `after`. Turbo reads one page, 
 ```python
 from fb_graphql_scraper.facebook_graphql_scraper import FacebookGraphqlScraper
 
-with FacebookGraphqlScraper() as scraper:
+with FacebookGraphqlScraper(driver_path="/path/to/chromedriver") as scraper:
     page = scraper.get_user_posts("Kurasushi.tw", mode="turbo")
 
 print(len(page["posts"]), page["stats"]["has_next_page"])
@@ -60,7 +69,7 @@ Leaving out `mode` selects legacy mode. This example collects posts from the pas
 ```python
 from fb_graphql_scraper.facebook_graphql_scraper import FacebookGraphqlScraper
 
-with FacebookGraphqlScraper() as scraper:
+with FacebookGraphqlScraper(driver_path="/path/to/chromedriver") as scraper:
     result = scraper.get_user_posts(
         "StephenCurryOfficial",
         days_limit=20,
@@ -92,7 +101,7 @@ Passing mode-specific options to the other mode raises `ValueError`.
 
 | Parameter | Description |
 | --- | --- |
-| `driver_path` | Optional path to a ChromeDriver executable. When omitted, Selenium Manager finds or downloads a matching driver. |
+| `driver_path` | Path to your ChromeDriver executable. |
 | `open_browser` | Show the Chrome window in either mode. Defaults to `False` (Chrome runs in the background). |
 
 See the [Turbo guide](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/docs/turbo.md) for `partitions`, `dynamic`, benchmarks, and custom readers.
