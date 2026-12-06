@@ -3,7 +3,7 @@
 User-visible changes are listed by release. Versions use the Python packaging
 version scheme. The 2.0 series introduces one breaking output-key change.
 
-## Unreleased
+## 2.0.1 — 2026-12-06
 
 ### Fixed
 

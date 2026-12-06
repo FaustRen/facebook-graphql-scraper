@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "facebook-graphql-scraper"
-version = "2.0.0"
+version = "2.0.1"
 description = "Collect public Facebook timeline posts with date-partitioned HTTP workers and cursor pagination."
 readme = {file = "README.md", content-type = "text/markdown"}
 requires-python = ">=3.11"
