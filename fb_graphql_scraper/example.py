@@ -22,7 +22,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description="Collect posts from a public Facebook profile.")
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("profile", help="Public Facebook username or numeric ID")
-    common.add_argument("--driver-path", help="Path to a ChromeDriver compatible with Chrome")
+    common.add_argument("--driver-path", help="Path to a ChromeDriver; omit to let Selenium Manager provide one")
     common.add_argument("--open-browser", action="store_true", help="Show the Chrome window")
     common.add_argument("--quiet", action="store_true", help="Disable optional progress messages")
     modes = parser.add_subparsers(dest="mode", required=True)

@@ -109,7 +109,7 @@ from importlib.metadata import version
 from fb_graphql_scraper.facebook_graphql_scraper import FacebookGraphqlScraper
 
 print(version("facebook-graphql-scraper"))
-scraper = FacebookGraphqlScraper(driver_path="/path/to/chromedriver")
+scraper = FacebookGraphqlScraper()
 page = scraper.get_user_posts("Kurasushi.tw", mode="turbo", before="20261128")
 print(page["stats"])
 scraper.close()
@@ -120,10 +120,10 @@ Without `after`, one page is read and `stats["has_next_page"]` tells you whether
 ## Included example script
 
 ```sh
-python -m fb_graphql_scraper.example turbo Kurasushi.tw --driver-path /path/to/chromedriver \
+python -m fb_graphql_scraper.example turbo Kurasushi.tw \
   --after 20261121 --before 20261205 --workers 2 --output-file posts.json
 
-python -m fb_graphql_scraper.example legacy Kurasushi.tw --driver-path /path/to/chromedriver \
+python -m fb_graphql_scraper.example legacy Kurasushi.tw \
   --days-limit 20
 ```
 
