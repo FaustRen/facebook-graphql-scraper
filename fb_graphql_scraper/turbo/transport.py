@@ -16,6 +16,14 @@ from ..utils.utils import (
 GRAPHQL_URL = "https://www.facebook.com/api/graphql/"
 OPERATION = "ProfileCometTimelineFeedRefetchQuery"
 _CONNECTIONS = ("timeline_list_feed_units", "timeline_feed_units")
+# Facebook rejects this operation (error 1357054) when the Fetch Metadata headers a browser
+# sends with a same-origin XHR are missing, so they are replayed or defaulted. Cookies and
+# authorization headers are never copied.
+_FETCH_METADATA = {"sec-fetch-dest": "empty", "sec-fetch-mode": "cors",
+                   "sec-fetch-site": "same-origin"}
+_REPLAY_HEADERS = frozenset({
+    "accept", "accept-language", "content-type", "user-agent", "origin", "referer",
+    "x-fb-friendly-name", "x-fb-lsd", *_FETCH_METADATA})
 
 
 class TimelineError(RuntimeError):
@@ -172,9 +180,9 @@ class TimelineRequest:
             raise TimelineError("Turbo requires a logged-out public timeline")
         for key in ("fb_dtsg", "access_token", "__s", "__hsi", "jazoest"):
             form.pop(key, None)
-        headers = {k: v for k, v in request.headers.items()
-                   if k.lower() in {"accept", "accept-language", "content-type", "user-agent",
-                                    "origin", "referer", "x-fb-friendly-name", "x-fb-lsd"}}
+        headers = dict(_FETCH_METADATA)
+        headers.update((k.lower(), v) for k, v in request.headers.items()
+                       if k.lower() in _REPLAY_HEADERS)
         return cls(user_id, form, variables, headers, display_progress)
 
     def fetch_page(self, before_time, cursor=None):

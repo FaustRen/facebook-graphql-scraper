@@ -3,6 +3,20 @@
 User-visible changes are listed by release. Versions use the Python packaging
 version scheme. The 2.0 series introduces one breaking output-key change.
 
+## 2.0.1 — 2026-12-06
+
+### Fixed
+
+- **The built-in Turbo reader works without `page_factory`.** Facebook rejected
+  every replayed timeline request with error `1357054` because the browser's
+  `Sec-Fetch-Dest`, `Sec-Fetch-Mode` and `Sec-Fetch-Site` headers were not
+  replayed. They are now copied from the captured request, or defaulted to the
+  same-origin XHR values. Cookies and authorization headers are still never
+  copied.
+- When Facebook serves a "This page isn't available" shell that never issues the
+  timeline query, the built-in reader reloads the profile (at most twice) before
+  raising `TimelineError`.
+
 ## 2.0.0 — 2026-12-05
 
 ### Breaking change

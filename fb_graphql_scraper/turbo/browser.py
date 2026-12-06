@@ -10,6 +10,8 @@ from ..profile_lookup import MissingProfileID, get_user_id, profile_id_from_html
 from ..utils.locator import PageLocators
 from .transport import TimelineError, TimelineRequest, response_documents
 
+_BOOTSTRAP_ATTEMPTS = 3
+
 
 def open_profile(scraper, target, display_progress):
     if type(target) not in (str, int) or (isinstance(target, int) and target < 1):
@@ -59,19 +61,29 @@ def open_timeline(scraper, target, display_progress):
     capture = current_request(driver)
     if capture:
         return capture, profile
-    buttons = driver.find_elements(By.CSS_SELECTOR, '[role="dialog"] [aria-label="Close"]')
-    for button in buttons or driver.find_elements(*PageLocators.CLOSELOGIN):
-        try:
-            if button.is_displayed():
-                button.click()
-                break
-        except (ElementClickInterceptedException, StaleElementReferenceException):
-            continue
-    for _ in range(3):
-        scraper.page_optional.scroll_window_with_parameter("1800")
-        try:
-            return WebDriverWait(driver, 5).until(current_request), profile
-        except TimeoutException:
-            continue
+    for attempt in range(_BOOTSTRAP_ATTEMPTS):
+        if attempt:
+            # Facebook sometimes serves a "This page isn't available" shell that never
+            # issues the timeline query. A fresh load usually recovers; a bounded count
+            # keeps a persistent failure visible.
+            del driver.requests
+            driver.refresh()
+            capture = current_request(driver)
+            if capture:
+                return capture, profile
+        buttons = driver.find_elements(By.CSS_SELECTOR, '[role="dialog"] [aria-label="Close"]')
+        for button in buttons or driver.find_elements(*PageLocators.CLOSELOGIN):
+            try:
+                if button.is_displayed():
+                    button.click()
+                    break
+            except (ElementClickInterceptedException, StaleElementReferenceException):
+                continue
+        for _ in range(3):
+            scraper.page_optional.scroll_window_with_parameter("1800")
+            try:
+                return WebDriverWait(driver, 5).until(current_request), profile
+            except TimeoutException:
+                continue
     raise TimelineError("No matching public timeline request for this profile; "
                         "check that the public feed loads in the browser.")
