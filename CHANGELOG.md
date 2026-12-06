@@ -3,6 +3,14 @@
 User-visible changes are listed by release. Versions use the Python packaging
 version scheme. The 2.0 series introduces one breaking output-key change.
 
+## Unreleased
+
+### Changed
+
+- `driver_path` is optional: omit it and Selenium Manager provides a matching
+  ChromeDriver. The README and guides no longer ask for a manual download.
+- Require `selenium>=4.6`, the first release that includes Selenium Manager.
+
 ## 2.0.1 — 2026-12-06
 
 ### Fixed

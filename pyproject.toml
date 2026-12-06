@@ -26,7 +26,7 @@ dependencies = [
     "pandas",
     "pytz",
     "requests>=2",
-    "selenium>=4,<5",
+    "selenium>=4.6,<5",
     "selenium-wire==5.1.0",
     # Compatibility with the imports and TLS APIs used by Selenium Wire 5.1.
     "blinker<1.8",
