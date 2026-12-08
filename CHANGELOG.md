@@ -10,6 +10,14 @@ version scheme. The 2.0 series introduces one breaking output-key change.
 - `driver_path` is optional: omit it and Selenium Manager provides a matching
   ChromeDriver. The README and guides no longer ask for a manual download.
 - Require `selenium>=4.6`, the first release that includes Selenium Manager.
+- The README now explains how to choose `workers`, `partitions` and `dynamic`,
+  includes `dynamic` in the Turbo example, and lists both options in the
+  parameter table. The Turbo guide adds the measurements behind it.
+
+### Fixed
+
+- README links to the Turbo guide pointed at `docs/turbo.md`, which does not
+  exist; they now point at `fb_graphql_scraper/docs/turbo.md`.
 
 ## 2.0.1 — 2026-12-06
 

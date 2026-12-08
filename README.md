@@ -39,6 +39,7 @@ with FacebookGraphqlScraper(driver_path=driver_path) as scraper:
         after="20261101",       # Inclusive
         before="20261205",      # Exclusive
         workers=2,
+        dynamic=False,          # Default. See "Choosing workers and dynamic" below
         output_file="posts.json",
     )
 
@@ -90,6 +91,8 @@ print(len(result["posts"]))
 | `after` | Turbo | Inclusive start date in `YYYYMMDD` format. Omit it to read a single page. |
 | `before` | Turbo | Exclusive end date in `YYYYMMDD` format. Defaults to the current time. |
 | `workers` | Turbo | Number of workers for `"parallel"` and `"compare"`. Defaults to `2`. |
+| `partitions` | Turbo | Initial number of time intervals. Defaults to `workers` and must be at least `workers`. Extra intervals are handed out from a shared queue. |
+| `dynamic` | Turbo | When `True`, an idle worker splits and takes part of a busy worker's remaining interval. Defaults to off. It adds requests and does not always save time; see below. |
 | `strategy` | Turbo | With `after`, choose `"parallel"` (default), `"sequential"`, or `"compare"`. Without `after`, the strategy is `"page"`. |
 | `output_file` | Turbo | Save the result as UTF-8 JSON. |
 | `days_limit` | Legacy | Number of days to look back. Defaults to `61`. |
@@ -104,13 +107,23 @@ Passing mode-specific options to the other mode raises `ValueError`.
 | `driver_path` | Path to your ChromeDriver executable. |
 | `open_browser` | Show the Chrome window in either mode. Defaults to `False` (Chrome runs in the background). |
 
-See the [Turbo guide](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/docs/turbo.md) for `partitions`, `dynamic`, benchmarks, and custom readers.
+See the [Turbo guide](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/fb_graphql_scraper/docs/turbo.md) for `partitions`, `dynamic`, benchmarks, and custom readers.
+
+## Choosing workers and dynamic
+
+- **Start with the defaults.** Leave `dynamic` off and set only `workers`. More workers shorten a run until each one has only a few pages left. In one live run of 230 posts, 4, 8 and 16 workers took about 19, 12 and 9 seconds.
+- **`dynamic=True` helps only when posts are unevenly spread.** With a steady posting rate (about 25 posts a month in the live test), it made about 10–50% more requests without a consistent time saving. In a local simulation of feeds with a dense recent or older period, it cut elapsed time by 40–76% at the cost of more requests, so use it for accounts with bursts and long quiet stretches.
+- **A larger `partitions` is a milder alternative.** Extra intervals let a free worker pick up another slice without splitting running ones. In the same simulation they saved 20–40% on uneven feeds, and added requests on steady ones.
+- **Very short ranges gain little.** A range with a few dozen posts is better served by the defaults, because `dynamic` and extra intervals cost extra requests that a short run cannot win back.
+- **Measure on your own account.** Run the same range with `dynamic` off and on, and add `strategy="compare"` to confirm the parallel run finds the same IDs as a sequential baseline. The `stats["seconds"]` value excludes profile setup, and the first run in a new session can be much slower than later ones, so repeat a run before drawing conclusions.
+
+Every strategy returned the same set of post IDs in our live runs, but these timings come from one public account and few repetitions. Treat them as guidance, not guarantees.
 
 ## Example run
 
 In one run with a **custom reader and 8 workers**, Turbo collected **71 posts in 12.0 seconds** across **29 page requests** for `StephenCurryOfficial`, covering January 21 through December 4, 2026 in Asia/Taipei. The elapsed time comes from `stats["seconds"]` and excludes profile setup.
 
-To plug in your own single-page reader, pass a factory with `page_factory`. See [Custom readers](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/docs/turbo.md#custom-readers-page_factory).
+To plug in your own single-page reader, pass a factory with `page_factory`. See [Custom readers](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/fb_graphql_scraper/docs/turbo.md#custom-readers-page_factory).
 
 ## Result example
 
@@ -183,7 +196,7 @@ In 2.0, both modes return the post list in **`result["posts"]`**. Update any cod
 
 ## Notes
 
-- Facebook can reject a timeline request even when the profile opens in Chrome. The built-in reader can surface errors such as `1675004`. See [Troubleshooting](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/docs/turbo.md#troubleshooting).
+- Facebook can reject a timeline request even when the profile opens in Chrome. The built-in reader can surface errors such as `1675004`. See [Troubleshooting](https://github.com/FaustRen/facebook-graphql-scraper/blob/main/fb_graphql_scraper/docs/turbo.md#troubleshooting).
 - A failed Turbo run preserves the previous `output_file`.
 
 ## Support Me
