@@ -26,7 +26,7 @@ With `after="20261121"`, `before="20261205"` and `workers=2`, it starts with two
 | `strategy="parallel"` | Default when `after` is given. Uses two workers unless `workers` is set. |
 | `strategy="compare"` | Runs sequential and parallel over the same dates. Returns the parallel posts plus a comparison. |
 | `partitions` | Initial number of intervals. Defaults to `workers`. Requires `partitions >= workers >= 1`. More intervals let a free worker pick up another slice. |
-| `dynamic=True` | An idle worker may take part of the remaining interval from a busy worker. Off by default. |
+| `dynamic=True` | An idle worker may take part of the remaining interval from a busy worker. Off by default. See [Choosing workers, partitions and dynamic](#choosing-workers-partitions-and-dynamic). |
 | `display_progress=False` | Suppress page progress (written to standard error). |
 
 ### Compare strategy
@@ -42,6 +42,35 @@ Add `strategy="compare"` to a range call and inspect `result["comparison"]`. It 
 A match cannot detect posts that the reader omitted from both runs. Check the status before using exported data, because a completed comparison can write a mismatch report.
 
 In a comparison, the top-level time and request count cover both runs. Per-strategy numbers are in `comparison["sequential"]` and `comparison["parallel"]`.
+
+## Choosing workers, partitions and dynamic
+
+How `dynamic` works: once the shared queue is empty, an idle worker picks the running interval with the largest unfetched time span. If at least one hour remains, the busy interval keeps the newer half and the idle worker starts a fresh cursor chain on the older half. Each split costs at least one extra request, and the splitter looks at time span only, not at how many posts remain.
+
+Measurements, all with every run returning the same set of post IDs:
+
+| Setup | Workers | Static | Dynamic |
+| --- | ---: | --- | --- |
+| Live, 230 posts (2026-01-01 to 2026-12-05) | 4 | 18.6–19.2 s, 118 requests | 18.8–20.3 s, 130–137 requests, 17–25 partitions |
+| Live, 230 posts | 8 | 12.1–12.3 s, 121 requests | 11.7–12.5 s, 150–156 requests |
+| Live, 230 posts | 16 | 7.9–9.7 s, 127 requests | 8.9–12.0 s, 189–194 requests |
+| Live, 908 posts (2024-01-01 to 2026-12-05) | 8 | 40.0–46.3 s, 459 requests | 36.2–41.8 s, 491 requests |
+| Live, 908 posts | 16 | 31.0–34.9 s, 465 requests | 26.3–36.9 s, 532–541 requests |
+
+- The live account posts at a steady rate (roughly 20–40 posts a month), and repeated runs of the same setting varied by about 10–20%. Dynamic showed no consistent time saving there.
+- The first run in a fresh session was far slower than later runs with the same setting (33.7 s against about 19 s, and 103.6 s against about 46 s). Discard it before comparing.
+- In a local simulation with fixed latency (2 posts per page, 30 ms per request, 230 posts over 338 days), results depended on how posts were spread:
+
+  | Post distribution | Dynamic against static intervals |
+  | --- | --- |
+  | Steady | Between 8% faster and 26% slower, with up to about twice as many requests at 32 workers |
+  | Dense recent or older period, or a few bursts | 40–76% faster, with up to about twice as many requests at 32 workers |
+
+  Extra initial `partitions` (the shared queue) saved 20–40% on uneven feeds and added requests on steady ones.
+- Ranges with only a few dozen posts did not repay the extra requests in simulation.
+- The simulation does not model rate limits, and one steady-feed run at 32 workers took 5 times longer than its other repeats for a reason not investigated.
+
+So `dynamic` is worth trying when an account has bursts and long quiet stretches, and not worth enabling by default. Reproduce the simulation shape with `python -m tests.pagination.benchmark`, and measure your own account with the same range and `workers` while changing only `dynamic`.
 
 ## Offline benchmark
 
